@@ -1,0 +1,281 @@
+package com.local.oasislights.data
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
+
+class OasisApiException(val code: Int, message: String) : Exception(message)
+
+class OasisApi(private val store: TokenStore) {
+
+    suspend fun login(email: String, password: String): SavedTokens = withContext(Dispatchers.IO) {
+        val body = JSONObject()
+            .put("user_name", email.trim())
+            .put("password", password)
+        val resp = requestJson("POST", "${OasisConstants.API_BASE}/login2", body = body.toString())
+        val obj = JSONObject(resp)
+        val access = obj.optString("accesstoken", obj.optString("access_token", ""))
+        val id = obj.optString("idtoken", obj.optString("id_token", ""))
+        val refresh = obj.optString("refreshtoken", obj.optString("refresh_token", ""))
+        if (access.isEmpty()) {
+            throw OasisApiException(401, obj.optString("description", "Login failed"))
+        }
+        val tokens = SavedTokens(
+            username = email.trim(),
+            accessToken = access,
+            idToken = id,
+            refreshToken = refresh,
+            obtainedAtMs = System.currentTimeMillis(),
+        )
+        store.save(tokens)
+        tokens
+    }
+
+    private fun refreshTokensSync(current: SavedTokens): SavedTokens {
+        val body = JSONObject()
+            .put("user_name", current.username)
+            .put("refreshtoken", current.refreshToken)
+        val resp = requestJson("POST", "${OasisConstants.API_BASE}/login2", body = body.toString())
+        val obj = JSONObject(resp)
+        val access = obj.optString("accesstoken", obj.optString("access_token", ""))
+        val id = obj.optString("idtoken", obj.optString("id_token", current.idToken))
+        val refresh = obj.optString("refreshtoken", obj.optString("refresh_token", current.refreshToken))
+        if (access.isEmpty()) {
+            throw OasisApiException(401, "Session expired; please sign in again")
+        }
+        val updated = current.copy(
+            accessToken = access,
+            idToken = id,
+            refreshToken = refresh,
+            obtainedAtMs = System.currentTimeMillis(),
+        )
+        store.save(updated)
+        return updated
+    }
+
+    private fun authedRequestSync(method: String, path: String, body: String? = null): String {
+        var tokens = store.load() ?: throw OasisApiException(401, "Not signed in")
+        if (System.currentTimeMillis() - tokens.obtainedAtMs > 50 * 60 * 1000L) {
+            tokens = refreshTokensSync(tokens)
+        }
+        val url = "${OasisConstants.API_BASE}$path"
+        return try {
+            requestJson(method, url, auth = tokens.accessToken, body = body)
+        } catch (e: OasisApiException) {
+            if (e.code == 401 || e.code == 403) {
+                tokens = refreshTokensSync(tokens)
+                requestJson(method, url, auth = tokens.accessToken, body = body)
+            } else {
+                throw e
+            }
+        }
+    }
+
+    suspend fun getLights(): Pair<List<OasisLight>, Long> = withContext(Dispatchers.IO) {
+        val t0 = System.currentTimeMillis()
+        val raw = authedRequestSync("GET", "/user/nodes?node_details=true")
+        val rtt = System.currentTimeMillis() - t0
+        val root = JSONObject(raw)
+        val details = root.optJSONArray("node_details") ?: JSONArray()
+        val out = mutableListOf<OasisLight>()
+
+        for (i in 0 until details.length()) {
+            val node = details.getJSONObject(i)
+            val nodeId = node.optString("id", node.optString("node_id", ""))
+            val config = node.optJSONObject("config") ?: JSONObject()
+            val params = node.optJSONObject("params") ?: JSONObject()
+            val status = node.optJSONObject("status")
+            val online = status?.optJSONObject("connectivity")?.optBoolean("connected", false) ?: false
+            val devices = config.optJSONArray("devices") ?: JSONArray()
+
+            for (d in 0 until devices.length()) {
+                val dev = devices.getJSONObject(d)
+                val devName = dev.optString("name", "Light")
+                val dparams = params.optJSONObject(devName) ?: JSONObject()
+                val pdefs = dev.optJSONArray("params") ?: JSONArray()
+                val pnames = mutableListOf<String>()
+                for (p in 0 until pdefs.length()) {
+                    pnames.add(pdefs.getJSONObject(p).optString("name", ""))
+                }
+                val kp = resolveParam(pnames, listOf("Power", "power", "switch")) ?: "Power"
+                val kb = resolveParam(pnames, listOf("Brightness", "brightness")) ?: "Brightness"
+                val kc = resolveParam(pnames, listOf("CCT", "Temperature", "temperature", "color_temp")) ?: "CCT"
+                val autoList = parseAutomations(dparams.optJSONArray("Automations"))
+                val autoPaused = dparams.optBoolean("Automations Paused", false)
+                val schedObj = params.optJSONObject("Schedule")
+                val colorScheds = parseColorSchedules(schedObj?.optJSONArray("Schedules"))
+
+                out.add(
+                    OasisLight(
+                        id = nodeId,
+                        device = devName,
+                        name = dparams.optString("Name", devName).ifBlank { devName },
+                        serial = dparams.optString("Serial Number", ""),
+                        fwVersion = dparams.optString("FW Version", ""),
+                        online = online,
+                        power = dparams.optBoolean(kp, false),
+                        brightness = dparams.optInt(kb, 80),
+                        kelvin = dparams.optInt(kc, 2800),
+                        automations = autoList,
+                        automationsPaused = autoPaused,
+                        colorSchedules = colorScheds,
+                        keyPower = kp,
+                        keyBrightness = kb,
+                        keyCct = kc,
+                    )
+                )
+            }
+        }
+        out.sortBy { it.name.lowercase() }
+        store.saveNodes(out)
+        out to rtt
+    }
+
+    suspend fun putParams(entries: List<Pair<String, JSONObject>>): Long = withContext(Dispatchers.IO) {
+        val arr = JSONArray()
+        for ((nodeId, payload) in entries) {
+            arr.put(JSONObject().put("node_id", nodeId).put("payload", payload))
+        }
+        val t0 = System.currentTimeMillis()
+        authedRequestSync("PUT", "/user/nodes/params", body = arr.toString())
+        System.currentTimeMillis() - t0
+    }
+
+    fun putParamsSync(entries: List<Pair<String, JSONObject>>) {
+        val arr = JSONArray()
+        for ((nodeId, payload) in entries) {
+            arr.put(JSONObject().put("node_id", nodeId).put("payload", payload))
+        }
+        authedRequestSync("PUT", "/user/nodes/params", body = arr.toString())
+    }
+
+    private fun rmDaysToSunMask(rmMask: Int): Int {
+        // RainMaker: bit 0=Mon..bit 5=Sat, bit 6=Sun -> UI: bit 0=Sun, bit 1=Mon..bit 6=Sat
+        if (rmMask == 0 || rmMask == 127) return 127
+        var sun = 0
+        if ((rmMask and (1 shl 6)) != 0) sun = sun or 1
+        for (i in 0..5) {
+            if ((rmMask and (1 shl i)) != 0) sun = sun or (1 shl (i + 1))
+        }
+        return sun
+    }
+
+    private fun parseColorSchedules(arr: JSONArray?): List<OasisColorSchedule> {
+        if (arr == null) return emptyList()
+        val list = mutableListOf<OasisColorSchedule>()
+        val hexRegex = Regex("#([0-9A-Fa-f]{6})")
+        val pctRegex = Regex("(\\d{1,3})%")
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val id = o.optString("id", "").ifBlank { continue }
+            val name = o.optString("name", "")
+            val triggers = o.optJSONArray("triggers")
+            val trig = if (triggers != null && triggers.length() > 0) triggers.optJSONObject(0) else null
+            val mins = trig?.optInt("m", 19 * 60) ?: (19 * 60)
+            val rmDays = trig?.optInt("d", 127) ?: 127
+
+            val hexMatch = hexRegex.find(name)
+            val rgb = hexMatch?.groupValues?.get(1)?.toIntOrNull(16) ?: run {
+                val ls = o.optJSONObject("action")?.optJSONObject("Light")?.optJSONObject("Light Set")
+                if (ls != null) {
+                    val r = (ls.optDouble("red", 0.0).coerceIn(0.0, 1.0) * 255).toInt()
+                    val g = (ls.optDouble("green", 0.0).coerceIn(0.0, 1.0) * 255).toInt()
+                    val b = (ls.optDouble("blue", 0.0).coerceIn(0.0, 1.0) * 255).toInt()
+                    (r shl 16) or (g shl 8) or b
+                } else 0x2563EB
+            }
+            val pct = pctRegex.find(name)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 100) ?: 80
+
+            list.add(
+                OasisColorSchedule(
+                    id = id,
+                    enabled = o.optBoolean("enabled", true),
+                    minutes = mins.coerceIn(0, 1439),
+                    daysOfWeek = rmDaysToSunMask(rmDays),
+                    colorRgb = rgb,
+                    brightness = pct,
+                )
+            )
+        }
+        return list
+    }
+
+    private fun parseAutomations(arr: JSONArray?): List<OasisAutomation> {
+        if (arr == null) return emptyList()
+        val list = mutableListOf<OasisAutomation>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val st = o.optJSONObject("startTime") ?: JSONObject()
+            val type = st.optString("type", "fixed")
+            list.add(
+                OasisAutomation(
+                    id = o.optString("id", "auto-$i"),
+                    enabled = o.optBoolean("enabled", true),
+                    startTime = AutomationStartTime(
+                        type = type,
+                        minutes = st.optInt("minutes", 540),
+                        offset = st.optInt("offset", 0),
+                    ),
+                    daysOfWeek = o.optInt("daysOfWeek", 127),
+                    brightness = o.optInt("brightness", 80),
+                    temperature = o.optInt("temperature", 2800),
+                    fadeDuration = o.optInt("fadeDuration", 300),
+                )
+            )
+        }
+        return list
+    }
+
+    private fun resolveParam(names: List<String>, candidates: List<String>): String? {
+        for (c in candidates) {
+            names.firstOrNull { it.equals(c, ignoreCase = true) }?.let { return it }
+        }
+        for (c in candidates) {
+            names.firstOrNull { it.contains(c, ignoreCase = true) }?.let { return it }
+        }
+        return null
+    }
+
+    private fun requestJson(
+        method: String,
+        urlStr: String,
+        auth: String? = null,
+        body: String? = null,
+    ): String {
+        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = 15_000
+            readTimeout = 20_000
+            setRequestProperty("Accept", "application/json")
+            if (auth != null) setRequestProperty("Authorization", auth)
+            if (body != null) {
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            }
+        }
+        return try {
+            if (body != null) {
+                conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else (conn.errorStream ?: conn.inputStream)
+            val text = stream?.use { BufferedReader(InputStreamReader(it)).readText() } ?: ""
+            if (code !in 200..299) {
+                val msg = try {
+                    JSONObject(text).optString("description", text)
+                } catch (_: Exception) {
+                    text.ifBlank { "HTTP $code" }
+                }
+                throw OasisApiException(code, msg)
+            }
+            text
+        } finally {
+            conn.disconnect()
+        }
+    }
+}

@@ -1,0 +1,41 @@
+# Personal / local workspace files (never commit)
+HANDOFF.md
+lan_scan.json
+oasis_pwa_mockup.html
+
+# Auth tokens, node dumps, and secrets
+tokens.json
+pkce.json
+nodes.json
+nodes_raw.json
+*.jks
+*.keystore
+*.p12
+*.pem
+keystore.properties
+.env
+.env.*
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+
+# Android / Gradle
+android/local.properties
+android/.gradle/
+android/.kotlin/
+android/.idea/
+android/build/
+android/app/build/
+android/captures/
+*.apk
+*.aab
+*.iml
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
