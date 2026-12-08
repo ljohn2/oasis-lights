@@ -6,7 +6,7 @@
 >
 > Because this project controls your lights through an **unofficial, undocumented control path** (including direct 5-channel RGB PWM commands), **the author is not responsible or liable for any damage, malfunction, hardware degradation, voided warranties, or other issues that may occur from using this software**. All product names, trademarks, and registered trademarks belong to their respective owners.
 
-Control **Oasis Ambient 2** smart bulbs directly from a native Android app (with a Home Screen widget), a lightweight local Python bridge + installable PWA, or a zero-dependency Python CLI — **including full calibrated RGB color control and on-device RGB color schedules** unlocked directly on the bulbs' 5-channel LED driver.
+Control **[Oasis Ambient 2](https://heyoasis.com)** smart bulbs (by [Oasis](https://heyoasis.com)) directly from a native Android app (with a Home Screen widget), a lightweight local Python bridge + installable PWA, or a zero-dependency Python CLI — **including full calibrated RGB color control and on-device RGB color schedules** unlocked directly on the bulbs' 5-channel LED driver.
 
 ---
 
