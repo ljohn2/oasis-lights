@@ -33,6 +33,24 @@ For wire payloads, firmware quirks, and calibration math, see [docs/RGB_PROTOCOL
 
 ### 1. Native Android App (`android/`)
 Standalone Kotlin + Jetpack Compose (Material 3) app that communicates directly with the Oasis ESP RainMaker cloud over Wi-Fi or mobile data (no PC or local server required).
+
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/images/android-rgb-color.png" alt="Android app RGB color pad with dynamic blue ambient glow" width="240" /><br />
+      <sub><b>RGB Color Control</b><br />2D Hue × Saturation pad, hex input &amp; live ambient glow</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/images/android-warmth-ambient.png" alt="Android app warm amber 2400K ambient glow and bulb grid" width="240" /><br />
+      <sub><b>Dynamic Warmth Backdrop</b><br />OLED UI adapts to live bulb temperature &amp; 2×2 bulb grid</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/images/android-color-schedule.png" alt="Android app on-device RGB color schedule editor" width="240" /><br />
+      <sub><b>On-Device RGB Schedules</b><br />Schedule calibrated RGB colors &amp; repeat days on-bulb</sub>
+    </td>
+  </tr>
+</table>
+
 - **OLED-Dark Dynamic UI:** Ambient radial backdrop smoothly animates to match the live warmth or RGB color of your room.
 - **Master Control Card + 2×2 Bulb Grid:** Toggle all lights, drag the tactile glowing brightness bar, switch between **Warmth** and **Color** tabs, or tap any bulb tile for an individual slide-up control sheet.
 - **Warmth & Tunable White (`1000K–4000K`):** Continuous Kelvin spectrum bar plus all 9 Oasis warmth presets (*Bright 4000K, Neutral 3600K, Soft 3200K, Glow 2800K, Amber 2400K, Candle 2000K, Dusk 1500K, Maui 1100K, Red 1000K*).
