@@ -1,5 +1,8 @@
 # RGB Color Control & On-Device RGB Schedules
 
+> [!WARNING]
+> Driving Oasis Ambient bulbs via direct 5-channel `Light Set` PWM commands is an **unofficial, manufacturer-unsupported control path**. Use at your own risk — the author is not responsible for any hardware damage, malfunction, or voided warranty that may occur.
+
 Oasis Ambient 2 bulbs contain an **ESP32-C6** microcontroller paired with an **SM5235E 5-channel LED driver** (`red`, `green`, `blue`, `cold`, `warm`). Even though standard CCT white control exposes `Power`, `Brightness`, and `CCT` (`1000K–4000K`), the firmware also accepts direct 5-channel PWM commands via the `Light Set` parameter.
 
 ---

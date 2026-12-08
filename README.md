@@ -1,7 +1,10 @@
 # Oasis Lights — Unofficial Android App, Local Bridge & CLI
 
-> **Disclaimer — Not Affiliated with Oasis Lighting**
-> This is an **unofficial, independent, open-source community project**. The author is **not affiliated with, endorsed by, sponsored by, or connected in any way to Oasis Lighting, HeyOasis, or Mixtiles**. All product names, trademarks, and registered trademarks are the property of their respective owners. Use at your own risk.
+> [!WARNING]
+> **Unofficial Software — Use at Your Own Risk**
+> This is an **unofficial, independent, open-source community project**. The author is **not affiliated with, endorsed by, sponsored by, or connected in any way to Oasis Lighting, HeyOasis, or Mixtiles**.
+>
+> Because this project controls your lights through an **unofficial, undocumented control path** (including direct 5-channel RGB PWM commands), **the author is not responsible or liable for any damage, malfunction, hardware degradation, voided warranties, or other issues that may occur from using this software**. All product names, trademarks, and registered trademarks belong to their respective owners.
 
 Control **Oasis Ambient 2** smart bulbs directly from a native Android app (with a Home Screen widget), a lightweight local Python bridge + installable PWA, or a zero-dependency Python CLI — **including full calibrated RGB color control and on-device RGB color schedules** unlocked directly on the bulbs' 5-channel LED driver.
 
@@ -126,9 +129,10 @@ This project builds on reverse-engineering and protocol discoveries shared gener
 
 ---
 
-## Disclaimer & Privacy
+## Disclaimer, Liability & Privacy
 
 - **Not Affiliated:** This repository is not created by, maintained by, or affiliated with Oasis Lighting / HeyOasis / Mixtiles.
+- **No Warranty / Not Responsible for Damage:** This software interacts with your bulbs through an unofficial path that is not supported by the manufacturer. It is provided **"AS IS"**, without warranty of any kind. **The author assumes no responsibility or liability for any hardware damage, bulb malfunction, account issues, or other losses resulting from its use.**
 - **Credentials Stay Local:** Your Oasis credentials are sent only to the Oasis ESP RainMaker authentication endpoint; tokens are stored exclusively on your own device (`SharedPreferences` with `allowBackup="false"` on Android, or your local user directory for Python tools). No telemetry or third-party analytics are included.
 
 ---
